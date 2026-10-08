@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace phosphor
 {
@@ -130,7 +131,8 @@ uint32_t Manager::captureDump(DumpTypes type, const std::string& path)
         lg2::error("Error occurred during dreport function execution, "
                    "errno: {ERRNO}",
                    "ERRNO", error);
-        elog<InternalFailure>();
+        // Never unwind or run atexit handlers in the forked child.
+        _exit(EXIT_FAILURE);
     }
     else if (pid > 0)
     {
