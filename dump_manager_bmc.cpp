@@ -16,7 +16,9 @@
 #include <sdeventplus/exception.hpp>
 #include <sdeventplus/source/base.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace phosphor
 {
@@ -129,7 +131,8 @@ uint32_t Manager::captureDump(DumpTypes type, const std::string& path)
         lg2::error("Error occurred during dreport function execution, "
                    "errno: {ERRNO}",
                    "ERRNO", error);
-        elog<InternalFailure>();
+        // Never unwind or run atexit handlers in the forked child.
+        _exit(EXIT_FAILURE);
     }
     else if (pid > 0)
     {
@@ -319,6 +322,9 @@ size_t getDirectorySize(const std::string dir)
 
 size_t Manager::getAllowedSize()
 {
+    using namespace sdbusplus::xyz::openbmc_project::Dump::Create::Error;
+    using Reason = xyz::openbmc_project::Dump::Create::QuotaExceeded::REASON;
+
     // Get current size of the dump directory.
     auto size = getDirectorySize(dumpDir);
 
@@ -328,12 +334,21 @@ size_t Manager::getAllowedSize()
     size = (size > BMC_DUMP_TOTAL_SIZE ? 0 : BMC_DUMP_TOTAL_SIZE - size);
 
 #ifdef BMC_DUMP_ROTATE_CONFIG
-    // Delete the first existing file until the space is enough
+    // Delete the oldest non-active dump until sufficient space is available
     while (size < BMC_DUMP_MIN_SPACE_REQD)
     {
-        auto delEntry = min_element(
-            entries.begin(), entries.end(),
-            [](const auto& l, const auto& r) { return l.first < r.first; });
+        // entries is ordered by id, so the first match is the oldest dump
+        auto delEntry = std::ranges::find_if(entries, [](const auto& entry) {
+            return entry.second->status() != OperationStatus::InProgress;
+        });
+        if (delEntry == entries.end())
+        {
+            lg2::error("Not enough space for a new BMC dump and no completed "
+                       "dump left to rotate, available: {SIZE} KB",
+                       "SIZE", size);
+            elog<QuotaExceeded>(Reason("Not enough space: Delete old dumps"));
+        }
+
         auto delPath = std::filesystem::path(dumpDir) /
                        std::to_string(delEntry->first);
 
@@ -342,9 +357,6 @@ size_t Manager::getAllowedSize()
         delEntry->second->delete_();
     }
 #else
-    using namespace sdbusplus::xyz::openbmc_project::Dump::Create::Error;
-    using Reason = xyz::openbmc_project::Dump::Create::QuotaExceeded::REASON;
-
     if (size < BMC_DUMP_MIN_SPACE_REQD)
     {
         // Reached to maximum limit

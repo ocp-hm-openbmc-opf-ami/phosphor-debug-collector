@@ -1,10 +1,10 @@
 #!/bin/bash
 #
 # config: 2 30
-# @brief: Collect kernal command line  parameter.
+# @brief: Collect kernel command line  parameter.
 #
 
-# shellcheck source=/dev/null
+# shellcheck source=tools/dreport.d/include.d/functions
 . "$DREPORT_INCLUDE"/functions
 
 desc="Kernel command line parameters"

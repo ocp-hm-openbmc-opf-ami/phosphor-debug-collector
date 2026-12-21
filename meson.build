@@ -200,6 +200,19 @@ endif
 
 configure_file(configuration: conf_data, output: 'config.h')
 
+# Dreport configuration file (dreport.conf) generation
+
+dreport_conf = configuration_data()
+dreport_conf.set('DUMP_COMPRESSION', get_option('dump-compression-algorithm'))
+
+configure_file(
+    input: 'tools/dreport.d/dreport.conf.in',
+    output: 'dreport.conf',
+    configuration: dreport_conf,
+    install: true,
+    install_dir: get_option('datadir') / 'dreport.d',
+)
+
 dump_types_yaml_files = []
 
 # Dump types YAML file
@@ -388,7 +401,7 @@ endforeach
 unit_subs = configuration_data()
 unit_subs.set('bindir', join_paths(get_option('prefix'), get_option('bindir')))
 systemd_system_unit_dir = dependency('systemd').get_variable(
-    'systemdsystemunitdir',
+    'systemd_system_unit_dir',
     pkgconfig_define: ['prefix', get_option('prefix')],
 )
 foreach u : unit_files

@@ -74,7 +74,7 @@ class Manager : public Iface
     /** @brief Id of the last Dump entry */
     uint32_t lastEntryId;
 
-    /** @bried base object path for the entry object */
+    /** @brief base object path for the entry object */
     std::string baseEntryPath;
 };
 
